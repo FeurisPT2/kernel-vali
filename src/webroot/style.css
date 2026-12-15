@@ -1,0 +1,153 @@
+:root {
+  color-scheme: light;
+  --bg: #f1f4f6;
+  --paper: #fff;
+  --ink: #152c3a;
+  --muted: #506572;
+  --edge: #dbe3e7;
+  --accent: #08695f;
+  --mint: #d9f2eb;
+  --warn: #984208;
+  --sand: #ffead6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0c141b;
+    --paper: #16232d;
+    --ink: #e6f1f6;
+    --muted: #a9bfcd;
+    --edge: #2c404d;
+    --accent: #83e3c8;
+    --mint: #173d39;
+    --warn: #ffc591;
+    --sand: #4a301e;
+  }
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--bg) }
+main { max-width: 940px; margin: auto; padding: calc(20px + env(safe-area-inset-top)) 16px calc(36px + env(safe-area-inset-bottom)) }
+header, .row, .feature, summary, nav { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+small { font-weight: 700; color: var(--accent); letter-spacing: .12em }
+h1, h2, p { margin: 0 }
+h1 { font-size: clamp(22px, 4vw, 30px); letter-spacing: -.04em }
+h2 { font-size: 17px }
+p, #times, time, .detail { color: var(--muted); font-size: 13px; overflow-wrap: anywhere }
+p { margin: 5px 0 }
+#kernel { font-family: monospace }
+#device { margin: 14px 0 8px }
+#device summary { flex-wrap: nowrap }
+#deviceName { font-size: 16px }
+#platform { display: block; font-size: 13px; color: var(--muted); margin-top: 3px }
+#deviceRows { display: grid; margin: 0 14px 10px; column-gap: 22px }
+#deviceRows .row { padding: 8px 0; border-top: 1px solid var(--edge); font-size: 13px; align-items: baseline }
+#deviceRows span { color: var(--muted) }
+#deviceRows strong { text-align: right; max-width: 64%; overflow-wrap: anywhere }
+button, select { min-height: 42px; padding: 8px 13px; border-radius: 12px; background: var(--paper); color: var(--ink); font: 600 14px system-ui; border: 1px solid var(--edge); cursor: pointer }
+#refresh { color: var(--accent); background: var(--mint); border: 0 }
+.toolbar { display: flex; gap: 8px }
+#export { background: var(--accent); color: var(--paper); border: 0 }
+#exportStatus { padding: 10px 12px; margin-top: 12px; border-radius: 12px }
+#diagnostics { display: grid; gap: 10px; margin: 14px 0 }
+#diagnostics h3 { font-size: 15px; margin: 0 0 6px; color: var(--accent) }
+#diagnostics .row { padding: 7px 0; align-items: baseline }
+#diagnostics .row + .row { border-top: 1px solid var(--edge) }
+#diagnostics strong { font-size: 14px; text-align: right; overflow-wrap: anywhere }
+#diagnostics .warning { margin: 6px 0 }
+#rating { margin: 14px 0 10px; --tone: var(--accent) }
+#rating[data-state="alert"] { --tone: var(--warn) }
+#rating[data-state="waiting"] { --tone: var(--muted) }
+#rating summary { flex-wrap: nowrap; gap: 16px }
+#dial {
+  width: 92px; height: 92px; flex-shrink: 0; border-radius: 50%;
+  display: grid; place-content: center; text-align: center; color: var(--tone);
+  background: radial-gradient(closest-side, var(--paper) 83%, transparent 85%),
+              conic-gradient(var(--tone) var(--score, 0%), var(--edge) 0);
+}
+#dial strong { font-size: 30px; line-height: 1.05; font-variant-numeric: tabular-nums }
+#dial span { color: var(--muted); font-size: 12px }
+.rating-info { flex: 1 }
+.rating-info p { margin: 2px 0 }
+.rating-info b { font-size: 13px; color: var(--accent) }
+#verdict { color: var(--tone); font-weight: 600 }
+#breakdown { padding: 0 16px 6px }
+#breakdown .row { border-top: 1px solid var(--edge); padding: 9px 0; font-size: 14px }
+#breakdown p { margin: 0 }
+#breakdown strong { white-space: nowrap; font-variant-numeric: tabular-nums }
+.deduction { color: var(--warn) }
+button:disabled { opacity: .55 }
+button:active { transform: scale(.98) }
+#metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0 10px }
+article, .feature, details, .plot { padding: 15px; background: var(--paper); border: 1px solid var(--edge); border-radius: 16px }
+article span { color: var(--muted); font-size: 13px }
+article strong { display: block; font-size: 21px; font-variant-numeric: tabular-nums }
+.plot { background: #112f3d; color: #fff; padding: 16px 18px; border: 0 }
+.plot select { color: #efffff; background: #264c59; border: 0; min-height: 38px }
+.plot p, #times { color: #bdd4d9 }
+canvas { display: block; width: 100%; height: 118px }
+nav { margin: 20px 0 16px; border-bottom: 1px solid var(--edge); gap: 0 }
+nav button { flex: 1; background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--muted) }
+nav [aria-pressed=true] { color: var(--accent); border-color: currentColor }
+#features, #entries { display: grid; gap: 8px; margin-top: 12px }
+#sleepStatus { color: var(--ink); font-weight: 600 }
+.import { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; cursor: pointer }
+.import input { flex: 0 0 19px; height: 19px; accent-color: var(--accent) }
+.scope { margin-top: 12px }
+#buildOptions { margin: 10px 0 }
+.provenance { margin-bottom: 10px }
+.provenance h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent) }
+.provenance .row { padding: 5px 0; align-items: baseline }
+.provenance strong { max-width: 55%; overflow-wrap: anywhere; font: 600 13px monospace; text-align: right }
+#search { width: 100%; padding: 12px; margin-top: 8px; border: 1px solid var(--edge); border-radius: 12px; background: var(--paper); color: var(--ink); font: inherit }
+#checks summary span { font-weight: 600 }
+#checks summary b { font-size: 13px }
+.feature-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 0 18px; padding: 0 13px }
+.feature { border: 0; border-top: 1px solid var(--edge); border-radius: 0; padding: 12px 0; overflow-wrap: anywhere }
+.feature strong { font: 600 13px/1.4 monospace }
+.feature p { margin-bottom: 0 }
+.feature .badge { max-width: 43%; text-align: right }
+details { padding: 0 }
+summary { padding: 13px; list-style: none; cursor: pointer; font-size: 14px }
+summary::-webkit-details-marker { display: none }
+summary::after { content: "+"; font-size: 18px; color: var(--muted) }
+details[open] summary::after { content: "−" }
+summary span { flex: 1; overflow-wrap: anywhere }
+.detail, pre { margin: 0 13px 12px; white-space: pre-wrap; overflow-wrap: anywhere }
+pre { font-size: 12px; background: var(--bg); padding: 10px; border-radius: 8px }
+.badge { color: var(--muted); background: var(--bg); border-radius: 9px; padding: 5px 8px; font-size: 12px; font-weight: 600; flex-shrink: 0 }
+.positive { color: var(--accent); background: var(--mint) }
+.warning { color: var(--warn); background: var(--sand); border-radius: 10px; padding: 8px }
+#more { width: 100%; margin-top: 10px }
+#overview { margin-top: 12px; background: var(--mint); border: 0 }
+#overview h3 { margin: 0; color: var(--accent); font-size: 16px }
+#overview p { color: var(--ink) }
+#environment > h2 { margin-top: 20px }
+#sources, #environmentData { display: grid; gap: 8px; margin: 12px 0 }
+#sources summary span { font-weight: 600 }
+#sources b { font-size: 12px }
+#sources .detail { margin-bottom: 8px }
+#sources summary .detail { margin: 3px 0 0; font-weight: 400 }
+#sources details[open] summary .detail { display: none }
+#sources .row { margin: 0 13px; padding: 9px 0; border-top: 1px solid var(--edge); font-size: 14px }
+#sources .row p { margin: 0 }
+#environmentData .feature { background: transparent }
+#environmentData .feature strong { font-family: inherit }
+#environmentData .feature-grid { padding: 0 }
+#environmentData .badge { background: var(--paper) }
+@media (max-width: 540px) {
+  header { flex-wrap: wrap }
+  .toolbar { flex: 1 0 100% }
+  .toolbar button { flex: 1 }
+  nav button { font-size: 13px; padding-inline: 1px }
+  #metrics { grid-template-columns: repeat(2, 1fr) }
+  article { padding: 12px }
+  summary { flex-wrap: wrap; gap: 6px 10px }
+  summary time { width: 100% }
+}
+@media (min-width: 760px) {
+  .feature-grid, #diagnostics, #sources, #deviceRows { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #sources { align-items: start }
+  main { padding-inline: 28px }
+  canvas { height: 156px }
+}

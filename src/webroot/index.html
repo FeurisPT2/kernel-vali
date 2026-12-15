@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Universal Kernel Health</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <small>UNIVERSAL · 0.1.1</small>
+        <h1>Kernel Health</h1>
+      </div>
+      <div class="toolbar">
+        <button id="refresh">Kiểm tra lại</button>
+        <button id="export">Xuất log</button>
+      </div>
+    </header>
+    <p id="exportStatus" role="status" hidden></p>
+    <details id="device" hidden>
+      <summary><span><strong id="deviceName"></strong><span id="platform"></span></span></summary>
+      <div id="deviceRows"></div>
+      <p class="detail">Thông tin do ROM và trình điều khiển cung cấp. Dấu — nghĩa là chưa đọc được. Bản ROM tùy chỉnh có thể báo tên máy khác phần cứng thực tế.</p>
+    </details>
+    <p id="kernel"></p>
+    <p id="message" role="status">Đang đọc dữ liệu…</p>
+    <details id="rating" hidden>
+      <summary>
+        <div id="dial"><strong id="points">—</strong><span>/100</span></div>
+        <div class="rating-info">
+          <h2>Điểm ổn định</h2>
+          <p id="verdict"></p>
+          <p id="coverage"></p>
+          <p id="sleepStatus"></p>
+          <b>Chi tiết điểm</b>
+        </div>
+      </summary>
+      <div id="breakdown"></div>
+      <p class="detail">Điểm quy về thang 100 theo các mục có dữ liệu. Cần ít nhất 3 mẫu có dmesg, chiếm tối thiểu nửa số mẫu và có ít nhất 80 điểm có thể đánh giá để bỏ nhãn tạm tính. Dùng tối đa 72 mẫu cho lỗi và nhiệt, riêng chế độ ngủ dùng bộ đếm tích lũy. Logcat kernel dự phòng chỉ giúp phát hiện dấu hiệu lỗi. Khi không có dmesg, chỉ hiển thị điểm thành phần.</p>
+    </details>
+    <section id="summary" hidden>
+      <div id="metrics"></div>
+      <div class="plot">
+        <div class="row">
+          <h2 id="chartTitle">Nhiệt độ pin</h2>
+          <select id="metric" aria-label="Chỉ số trên biểu đồ">
+            <option value="battery_C">Nhiệt độ</option>
+            <option value="battery">Pin</option>
+            <option value="mem_available_MiB">RAM</option>
+            <option value="swap_used_MiB">Swap</option>
+            <option value="volts">Điện áp</option>
+            <option value="gpu_MHz">GPU</option>
+            <option value="gpu_load_pct">Tải GPU</option>
+            <option value="psi_cpu">Chờ CPU</option>
+            <option value="psi_memory">Chờ RAM</option>
+            <option value="psi_io">Chờ I/O</option>
+            <option value="data_free_pct">Bộ nhớ trống</option>
+          </select>
+        </div>
+        <p id="range"></p>
+        <canvas id="chart" role="img"></canvas>
+        <div class="row" id="times"><span id="start"></span><span id="end"></span></div>
+      </div>
+    </section>
+    <nav aria-label="Nội dung">
+      <button aria-pressed="true" id="showLog">Nhật ký</button>
+      <button aria-pressed="false" id="showHealth">Chẩn đoán</button>
+      <button aria-pressed="false" id="showEnv">Môi trường</button>
+      <button aria-pressed="false" id="showChecks">Tính năng</button>
+    </nav>
+    <section id="logs">
+      <div class="row">
+        <h2 id="total">Nhật ký</h2>
+        <select id="filter" aria-label="Lọc nhật ký">
+          <option value="all">Tất cả</option>
+          <option value="warnings">Cảnh báo</option>
+          <option value="events">Có sự kiện</option>
+          <option value="BOOT">Khởi động</option>
+          <option value="FEATURES">Tính năng</option>
+        </select>
+      </div>
+      <p>Hiển thị tối đa 300 bản ghi gần nhất. Chạm vào một dòng để xem chi tiết.</p>
+      <div id="entries"></div>
+      <button id="more" hidden>Xem thêm</button>
+    </section>
+    <section id="environment" hidden>
+      <div class="row">
+        <h2>Nguồn log</h2>
+        <select id="sourceFilter" aria-label="Lọc nguồn log">
+          <option value="all">Tất cả</option>
+          <option value="events">Có sự kiện</option>
+          <option value="limited">Bị giới hạn</option>
+        </select>
+      </div>
+      <p id="envTime" role="status">Đang chờ dữ liệu.</p>
+      <label class="import"><input id="deepScan" type="checkbox"> Quét sâu · 3.000 bản ghi mỗi bộ đệm logcat</label>
+      <article id="overview" hidden>
+        <h3 id="coverageTitle"></h3>
+        <p id="eventSummary"></p>
+        <p id="envHint"></p>
+      </article>
+      <div id="sources"></div>
+      <p>Cùng một sự cố có thể xuất hiện nhiều lần hoặc ở nhiều nguồn. Các dòng khớp chỉ là dấu hiệu cần xem lại. Điểm ổn định vẫn dùng các mẫu kernel.</p>
+      <details class="scope">
+        <summary id="historyTitle">Lịch sử sự kiện</summary>
+        <p class="detail">Mỗi nhóm được tính tối đa một lần mỗi mẫu, dù nhiều nguồn cùng ghi nhận. Một dòng cũ có thể còn trong bộ đệm qua nhiều mẫu.</p>
+        <div id="eventHistory"></div>
+      </details>
+      <h2>Khả năng thu thập</h2>
+      <div id="environmentData"></div>
+      <details class="scope">
+        <summary>Phạm vi và quyền riêng tư</summary>
+        <p class="detail">Mỗi lần kiểm tra đọc dmesg, tối đa 500 bản ghi mỗi bộ đệm logcat (3.000 khi quét sâu), 8 tệp kernel pstore (512 KiB cuối mỗi tệp) và 1 MiB cuối của last_kmsg. Hai nguồn lưu lại có thể thuộc lần khởi động trước.</p>
+        <p class="detail">Mỗi 5 phút, module đọc dmesg và tối đa 160 bản ghi mỗi nguồn system, events, crash. Nếu dmesg không có dữ liệu, module đọc thêm tối đa 300 bản ghi logcat kernel.</p>
+        <p class="detail">Chỉ lưu thống kê từ các nguồn trên. Thư mục ANR và tombstones chỉ được đếm tệp. Module không đổi chính sách truy cập hoặc xóa log.</p>
+      </details>
+    </section>
+    <section id="health" hidden>
+      <h2>Chẩn đoán thiết bị</h2>
+      <p id="healthTime"></p>
+      <p class="warning" id="healthAlert" hidden></p>
+      <div id="diagnostics"></div>
+      <p>Dấu — nghĩa là máy chưa cung cấp số đo. PSI là tỷ lệ thời gian có tác vụ phải chờ tài nguyên, trung bình trong 10 giây gần nhất.</p>
+    </section>
+    <section id="checks" hidden>
+      <h2>Kiểm tra kernel</h2>
+      <p id="checkedAt"></p>
+      <label class="import"><input id="useBuild" type="checkbox"> Đối chiếu Download/BUILD_INFO.md</label>
+      <p id="buildStatus" role="status"></p>
+      <div id="buildOptions"></div>
+      <p>“Tích hợp” và “Dạng module” mô tả cấu hình khi biên dịch. Dòng bên dưới cho biết trạng thái đọc được trên máy.</p>
+      <input id="search" type="search" placeholder="Tìm tên, nhóm hoặc CONFIG_…" aria-label="Tìm cấu hình">
+      <p id="featureSummary" role="status"></p>
+      <div id="features"></div>
+    </section>
+  </main>
+</body>
+</html>

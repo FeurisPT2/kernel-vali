@@ -1,0 +1,7 @@
+/dist/
+/src/logs/
+*.log
+*.zip
+KernelHealth-*.txt
+TB322FC-*.txt
+__pycache__/
