@@ -12,6 +12,14 @@ Từ bản 0.1.1, trình quản lý hỗ trợ `updateJson` có thể kiểm tra
 
 Nhật ký được lưu trên thiết bị. Nút **Xuất log** tạo báo cáo trong Download. Hãy kiểm tra thông tin thiết bị trong báo cáo trước khi chia sẻ.
 
+## Đọc điểm và cảnh báo
+
+WebUI dùng tối đa 72 mẫu trong lần khởi động hiện tại. Khởi động chiếm 20 điểm, lỗi kernel 25 điểm, I/O 15 điểm, GPU và module mỗi mục 10 điểm. Chế độ ngủ được tối đa 10 điểm theo tỷ lệ thành công tích lũy. Nhiệt được tối đa 10 điểm theo tỷ lệ mẫu có mức giới hạn dưới 3. Điểm được quy về thang 100 trên các mục đo được. Khi thiếu toàn bộ mẫu dmesg, WebUI chỉ hiển thị điểm thành phần.
+
+Độ tin cậy là chỉ số tham khảo về dữ liệu, không phải xác suất máy ổn định. Module nhân tổng trọng số có dữ liệu với tỷ lệ mẫu có dmesg và hệ số tăng dần từ 0 đến 1 trong ba mẫu có dmesg đầu tiên. Nếu có số lần ngủ nhưng phát hiện thời lượng sai, trọng số dùng cho độ tin cậy giảm 5 điểm. Điểm ổn định được gắn nhãn tạm tính khi độ tin cậy dưới 80% hoặc có ít hơn ba mẫu dmesg.
+
+Mục Chẩn đoán hiển thị nhiệt độ cao nhất của từng nhóm cảm biến đọc được. Mỗi dòng theo trạng thái sạc gồm nhiệt độ pin cao nhất và số mẫu bị giới hạn nhiệt từ mức 3 trên tổng số mẫu có số đo. Hai số liệu này không nhất thiết xảy ra cùng lúc. Các nhóm lỗi trong log được nhận diện bằng mẫu văn bản và có thể lặp lại. Dữ liệu pstore hoặc last_kmsg có thể thuộc lần khởi động trước.
+
 ## Mã nguồn
 
 - [src/](src/) chứa các script Android, bộ lọc AWK và thông tin module.

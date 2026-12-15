@@ -54,7 +54,8 @@ button, select { min-height: 42px; padding: 8px 13px; border-radius: 12px; backg
 #diagnostics .row { padding: 7px 0; align-items: baseline }
 #diagnostics .row + .row { border-top: 1px solid var(--edge) }
 #diagnostics strong { font-size: 14px; text-align: right; overflow-wrap: anywhere }
-#diagnostics .warning { margin: 6px 0 }
+#diagnostics .row.warning { margin: 6px 0; padding: 8px }
+#confidence { font-weight: 600 }
 #rating { margin: 14px 0 10px; --tone: var(--accent) }
 #rating[data-state="alert"] { --tone: var(--warn) }
 #rating[data-state="waiting"] { --tone: var(--muted) }

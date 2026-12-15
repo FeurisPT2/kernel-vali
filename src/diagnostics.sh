@@ -11,14 +11,14 @@ read_value() {
 
 # Read both counters from the same source. Never force suspend or mount debugfs.
 suspend_stats() {
-    stats=/sys/power/suspend_stats
+    stats="${sysroot}power/suspend_stats"
     ok=$(read_value "$stats/success")
     fail=$(read_value "$stats/fail")
     source=sysfs
     case "$ok$fail" in
         *[!0-9]*)
             source=debugfs
-            for path in /sys/kernel/debug/suspend_stats /d/suspend_stats; do
+            for path in "${sysroot}kernel/debug/suspend_stats" /d/suspend_stats; do
                 [ -r "$path" ] || continue
                 pair=$(awk '
                     $1=="success:" && $2~/^[0-9]+$/ {ok=$2}
@@ -45,7 +45,7 @@ suspend_stats() {
             $1=="fail:" && $2~/^[0-9]+$/ {fail=$2}
             $1=="suspend" && $2=="attempts:" && $3~/^[0-9]+$/ {tries=$3}
             $1=="failed" && $2=="suspends:" && $3~/^[0-9]+$/ {failed=$3}
-            $1=="total" && $2=="suspend" && $3=="time:" && $4~/^[0-9]+$/ && $5=="ms" {ms=$4}
+            $1=="total" && $2=="suspend" && $3=="time:" && $5=="ms" {ms=($4~/^[0-9]+$/ ? $4 : "invalid")}
             END {
                 if (ok!="" && fail!="" && ok+fail>0) print "kernel " ok "/" fail
                 else if (tries!="" && failed!="" && tries+0>=failed+0) print "android " (tries-failed) "/" failed
@@ -64,7 +64,51 @@ suspend_stats() {
             fi ;;
         *) pair="$ok/$fail" ;;
     esac
-    printf 'suspend_ok_fail=%s suspend_source=%s suspend_ms=%s' "$pair" "$source" "$3"
+    # Validate before any integer arithmetic. Some vendor counters wrap near 2^63.
+    duration=$(awk -v ms="$3" -v file="${procroot}uptime" 'BEGIN {
+        if (ms=="NA") print "NA suspend_ms_state=missing"
+        else if (ms!~/^[0-9]+$/) print "NA suspend_ms_state=invalid"
+        else if ((getline < file)<=0 || $1!~/^[0-9]+([.][0-9]+)?$/) print "NA suspend_ms_state=unverified"
+        else if (ms+0 > 1000*$1) print "NA suspend_ms_state=invalid"
+        else print ms " suspend_ms_state=valid"
+    }' 2>/dev/null)
+    printf 'suspend_ok_fail=%s suspend_source=%s suspend_ms=%s' "$pair" "$source" "${duration:-NA suspend_ms_state=unverified}"
+    if [ "$source" = sysfs ] && [ "$fail" != 0 ]; then
+        for phase in freeze prepare suspend suspend_late suspend_noirq resume_noirq resume_early resume; do
+            if [ -r "$stats/failed_$phase" ] && IFS= read -r n < "$stats/failed_$phase"; then
+                case "$n" in ''|*[!0-9]*|0) continue ;; esac
+                printf ' failed_%s=%s' "$phase" "$n"
+            fi
+        done
+    fi
+}
+
+# Read only identified thermal zones. Retain the hottest reading per group,
+# not vendor-specific names or a list of individual cores.
+zone_temperatures() {
+    for zone in "${sysroot}class/thermal/"thermal_zone[0-9]*; do
+        [ -r "$zone/type" ] && [ -r "$zone/temp" ] || continue
+        IFS= read -r kind < "$zone/type" || continue
+        IFS= read -r raw < "$zone/temp" || continue
+        printf '%s %s\n' "$kind" "$raw"
+    done | LC_ALL=C awk '
+        NF==2 && $2~/^-?[0-9]+$/ {
+            name=tolower($1)
+            if (name~/battery|skin|charger|limit|trip|cooling|virtual|threshold|voltage/) next
+            if (name~/^(cpu|cpuss|tsens_cpu|mtktscpu)/) key="cpu"
+            else if (name~/^(gpu|gpuss|tsens_gpu|mtktsgpu|mali)/) key="gpu"
+            else if (name~/^(soc|ap_thermal|mtktssoc)/) key="soc"
+            else next
+            if ($2 < 1000 || $2 > 150000) next
+            if ($2+0>peak[key]+0) peak[key]=$2
+        }
+        END {
+            split("cpu gpu soc",keys," ")
+            for (i=1;i<=3;i++) {
+                k=keys[i]
+                printf " %s_C=%s", k, (peak[k]>0 ? sprintf("%.1f",peak[k]/1000) : "NA")
+            }
+        }'
 }
 
 pressure() {
@@ -105,5 +149,7 @@ diagnostics() {
         avg=$(pressure "$resource")
         printf ' psi_%s=%s' "$resource" "${avg:-NA}"
     done
-    printf ' battery_source=%s gpu_source=%s wifi_iface=%s wifi_state=%s gpu_load_pct=%s\n' "$pack_source" "$gpu_source" "$wifi_iface" "$wifi" "$gpu_load"
+    printf ' battery_source=%s gpu_source=%s wifi_iface=%s wifi_state=%s gpu_load_pct=%s' "$pack_source" "$gpu_source" "$wifi_iface" "$wifi" "$gpu_load"
+    zone_temperatures
+    printf '\n'
 }

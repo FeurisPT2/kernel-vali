@@ -12,7 +12,7 @@
   <main>
     <header>
       <div>
-        <small>UNIVERSAL · 0.1.1</small>
+        <small>UNIVERSAL · 0.2</small>
         <h1>Kernel Health</h1>
       </div>
       <div class="toolbar">
@@ -35,12 +35,14 @@
           <h2>Điểm ổn định</h2>
           <p id="verdict"></p>
           <p id="coverage"></p>
+          <p id="confidence"></p>
           <p id="sleepStatus"></p>
           <b>Chi tiết điểm</b>
         </div>
       </summary>
       <div id="breakdown"></div>
-      <p class="detail">Điểm quy về thang 100 theo các mục có dữ liệu. Cần ít nhất 3 mẫu có dmesg, chiếm tối thiểu nửa số mẫu và có ít nhất 80 điểm có thể đánh giá để bỏ nhãn tạm tính. Dùng tối đa 72 mẫu cho lỗi và nhiệt, riêng chế độ ngủ dùng bộ đếm tích lũy. Logcat kernel dự phòng chỉ giúp phát hiện dấu hiệu lỗi. Khi không có dmesg, chỉ hiển thị điểm thành phần.</p>
+      <p class="detail">Điểm ổn định quy về thang 100 theo các mục đo được. Điểm ngủ dựa vào tỷ lệ thành công tích lũy. Điểm nhiệt dựa vào tỷ lệ mẫu có mức nhiệt dưới 3 trong tối đa 72 mẫu gần nhất.</p>
+      <p class="detail">Độ tin cậy là ước tính độ đầy đủ của dữ liệu, dựa vào trọng số đo được, tỷ lệ mẫu có dmesg và số mẫu. Dưới 80% hoặc chưa đủ 3 mẫu có dmesg thì điểm là tạm tính. Không có dmesg thì chỉ hiện điểm thành phần.</p>
     </details>
     <section id="summary" hidden>
       <div id="metrics"></div>
@@ -49,6 +51,9 @@
           <h2 id="chartTitle">Nhiệt độ pin</h2>
           <select id="metric" aria-label="Chỉ số trên biểu đồ">
             <option value="battery_C">Nhiệt độ</option>
+            <option value="cpu_C">Nhiệt CPU</option>
+            <option value="gpu_C">Nhiệt GPU</option>
+            <option value="soc_C">Nhiệt SoC</option>
             <option value="battery">Pin</option>
             <option value="mem_available_MiB">RAM</option>
             <option value="swap_used_MiB">Swap</option>
@@ -123,6 +128,7 @@
       <h2>Chẩn đoán thiết bị</h2>
       <p id="healthTime"></p>
       <p class="warning" id="healthAlert" hidden></p>
+      <p id="sleepAlert" class="warning" hidden></p>
       <div id="diagnostics"></div>
       <p>Dấu — nghĩa là máy chưa cung cấp số đo. PSI là tỷ lệ thời gian có tác vụ phải chờ tài nguyên, trung bình trong 10 giây gần nhất.</p>
     </section>

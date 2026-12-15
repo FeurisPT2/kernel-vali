@@ -35,11 +35,17 @@ if [ "$1" = view ]; then
     printf '%s\n%s %s %s %s\n' "$kernel" "$features" "$current" "$environment" "$device"
     for file in logs/previous.log logs/health.log; do
         if [ -s "$file" ]; then tail -n 300 "$file"; fi
-    done | tail -n 300 | tail -c 524288
+    done | tail -n 300 | tail -c 524288 | awk -f ./history.awk
     exit $?
 fi
 
 [ "$1" = export ] || exit 1
+confidence=${5:-NA}
+case "$confidence" in
+    NA) confidence="Chưa đo" ;;
+    [0-9]|[1-9][0-9]|100) confidence="$confidence%" ;;
+    *) exit 1 ;;
+esac
 provisional=
 case "$2" in
     partial-*) provisional=" (tạm tính)"; set -- "$1" "${2#partial-}" ;;
@@ -60,9 +66,11 @@ name="KernelHealth-$stamp-${temp##*-}.txt"
 destination="$downloads/$name"
 
 write_report() {
-    printf 'Universal Kernel Health 0.1.1 · %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" || return 1
+    printf 'Universal Kernel Health 0.2 · %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" || return 1
     printf '[Thiết bị]\n%s\n' "$device" || return 1
     printf 'Kernel: %s\nĐiểm ổn định trên WebUI: %s\n' "$kernel" "$score" || return 1
+    printf 'Độ tin cậy dữ liệu trên WebUI: %s (ước tính theo độ phủ và số mẫu)\n' "$confidence" || return 1
+    printf 'suspend_ms_state=invalid là thời lượng bị loại. Số lần ngủ vẫn được báo riêng.\n' || return 1
     printf 'NA = thiếu dữ liệu. PSI = %% thời gian có tác vụ phải chờ trong 10 giây gần nhất.\n' || return 1
     printf '\n[Môi trường và nguồn log]\n' || return 1
     printf 'ok = đọc được, empty = trống, missing = không thấy, denied = bị chặn, unsupported = không hỗ trợ, timeout = quá giờ, error = lỗi đọc.\n' || return 1
@@ -74,7 +82,7 @@ write_report() {
     printf '\n[Nhật ký từ cũ đến mới]\n' || return 1
     for file in logs/previous.log logs/health.log; do
         [ ! -L "$file" ] || return 1
-        if [ -f "$file" ]; then cat "$file" || return 1; fi
+        if [ -f "$file" ]; then awk -f ./history.awk "$file" || return 1; fi
     done
     printf '\n[Kết thúc]\n'
 }

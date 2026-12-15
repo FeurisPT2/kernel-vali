@@ -11,7 +11,7 @@ SRC = ROOT / "src"
 # Only ship module files. Logs, test data and local reports must stay out.
 FILES = (
     "module.prop", "customize.sh", "action.sh", "service.sh", "sources.sh",
-    "events.awk", "report.sh", "diagnostics.sh", "checks.sh", "device.sh",
+    "events.awk", "history.awk", "report.sh", "diagnostics.sh", "checks.sh", "device.sh",
     "builder.awk", "webroot/index.html", "webroot/app.js", "webroot/style.css",
 )
 

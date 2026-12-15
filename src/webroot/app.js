@@ -9,11 +9,13 @@ let limit = 20;
 let requestId = 0;
 
 function readReport(exportFile = false, rating = {}) {
-  const { score, provisional } = rating;
+  const { score, provisional, confidence } = rating;
   const points = Number.isInteger(score) && score >= 0 && score <= 100 ? (provisional ? 'partial-' : '') + score : 'NA';
   const deep = byId('deepScan').checked;
+  const quality = Number.isInteger(confidence) && confidence >= 0 && confidence <= 100 ? confidence : 'NA';
   const args = (exportFile ? 'export ' + points : 'view') +
-    (byId('useBuild').checked ? ' build' : deep ? ' basic' : '') + (deep ? ' deep' : '');
+    (byId('useBuild').checked ? ' build' : ' basic') + (deep ? ' deep' : ' standard') +
+    (exportFile ? ' ' + quality : '');
   const command = 'if [ -x /data/adb/ksu/bin/busybox ]; then ASH_STANDALONE=1 /data/adb/ksu/bin/busybox sh ' +
     reportPath + ' ' + args + '; else sh ' + reportPath + ' ' + args + '; fi';
   return new Promise((resolve, reject) => {
@@ -74,6 +76,7 @@ function parseLog(line) {
   if (line.includes(' WARN_STORAGE ')) warnings.push('Kiểm tra phân vùng dữ liệu');
   if (line.includes(' WARN_BATTERY ')) warnings.push('Kiểm tra tình trạng pin');
   const data = fields(line);
+  if (data.suspend_ms_state === 'invalid') warnings.push('Đã loại thời lượng ngủ bất hợp lý');
   const events = match[5] === 'SAMPLE' ? parseSources(data).filter(item => item.events.length) : [];
   return { line, time: match[3] + '/' + match[2] + ' ' + match[4], type: match[5], warnings, data, events };
 }
@@ -84,6 +87,9 @@ function value(input, unit = '') {
 
 const charts = {
   battery_C: ['Nhiệt độ pin', ' °C'],
+  cpu_C: ['Nhiệt CPU cao nhất', ' °C'],
+  gpu_C: ['Nhiệt GPU cao nhất', ' °C'],
+  soc_C: ['Nhiệt SoC cao nhất', ' °C'],
   battery: ['Mức pin', '%'],
   mem_available_MiB: ['RAM khả dụng', ' MiB'],
   swap_used_MiB: ['Swap đã dùng', ' MiB'],
@@ -138,6 +144,22 @@ function drawChart() {
   ctx.stroke();
 }
 
+const sleepPhases = {
+  freeze:'Đóng băng tác vụ', prepare:'Chuẩn bị', suspend:'Đưa thiết bị vào ngủ',
+  suspend_late:'Ngủ muộn', suspend_noirq:'Ngủ khi tắt ngắt', resume_noirq:'Thức khi tắt ngắt',
+  resume_early:'Đánh thức sớm', resume:'Đánh thức thiết bị'
+};
+
+function sleepDuration(stats) {
+  if (stats.suspend_ms_state === 'invalid') return 'Đã loại số đo sai';
+  if (!/^\d+$/.test(stats.suspend_ms)) return '—';
+  const ms = Number(stats.suspend_ms);
+  if (!Number.isSafeInteger(ms) || ms > (Number(stats.up_s) + 1) * 1000) return 'Đã loại số đo sai';
+  if (stats.suspend_ms_state !== 'valid' && !/^\d+$/.test(stats.up_s)) return '—';
+  const seconds = Math.floor(ms / 1000);
+  return Math.floor(seconds / 3600) + ' giờ ' + Math.floor(seconds / 60 % 60) + ' phút ' + seconds % 60 + ' giây';
+}
+
 function sleepRating(current, recent) {
   const stats = current.suspend_ok_fail !== undefined ? current : recent.at(-1)?.data;
   const counts = stats?.suspend_ok_fail;
@@ -147,19 +169,20 @@ function sleepRating(current, recent) {
   const [ok, failed] = counts.split('/').map(Number);
   const source = {sysfs:'sysfs', debugfs:'debugfs', kernel:'Android / kernel', android:'Android SystemSuspend'}[stats.suspend_source];
   const detail = [source || 'Mẫu trong log', stats.suspend_source === 'android' ? 'từ khi dịch vụ chạy' : 'từ khi khởi động'];
-  if (Number(stats.suspend_ms) > 0) detail.push('Android ghi nhận ' + Math.round(stats.suspend_ms / 1000) + ' giây ngủ');
+  if (sleepDuration(stats) !== '—') detail.push(sleepDuration(stats));
   if (!ok && !failed) {
     detail.push('Hãy rút sạc, tắt màn hình vài phút rồi bấm Kiểm tra lại.');
     return { passed: null, summary: 'Chưa có lần ngủ', note: detail.join(' · ') };
   }
   const summary = ok + ' thành công, ' + failed + ' thất bại';
-  return { passed: failed === 0, summary, note: [summary, ...detail].join(' · ') };
+  const ratio = ok / (ok + failed);
+  return { passed: failed === 0, ratio, summary, note: [summary, (ratio * 100).toFixed(1) + '% thành công', ...detail].join(' · ') };
 }
 
 function stabilityGroups(boot, windowSamples, current) {
   const groups = [];
-  function add(name, weight, passed, note) {
-    groups.push({ name, weight, passed, note });
+  function add(name, weight, passed, note, ratio = passed ? 1 : 0) {
+    groups.push({ name, weight, passed, note, points:Math.round(weight * ratio * 10) / 10 });
   }
 
   const reason = boot?.data.reason;
@@ -176,20 +199,22 @@ function stabilityGroups(boot, windowSamples, current) {
   const categories = [['Kernel', 25, 3, 'kernel'], ['Lưu trữ I/O', 15, 2, 'storage'], ['GPU', 10, 1, 'gpu'], ['Module', 10, 0, 'modules']];
   for (const [name, weight, index, key] of categories) {
     const hasError = buffers.some(counts => counts[index] > 0);
-    const fallbackError = fallback.some(item => item.data.src_kernel.includes('/' + key + '~'));
+    const fallbackError = fallback.some(item => key === 'kernel' ?
+      /\/(kernel|panic|oops|kernel_watchdog|hard_lockup|soft_lockup)~/.test(item.data.src_kernel) :
+      item.data.src_kernel.includes('/' + key + '~'));
     const note = hasError ? 'Có dòng lỗi trong dmesg' : fallbackError ? 'Có dòng lỗi trong logcat kernel' :
       buffers.length ? 'Chưa thấy dòng lỗi' : 'Thiếu dmesg';
     add(name, weight, hasError || fallbackError ? false : buffers.length ? true : null, note);
   }
 
-  const heat = windowSamples.filter(item => /^[0-6]$/.test(item.data.thermal));
-  const hot = windowSamples.filter(item => /^[3-6]$/.test(item.data.thermal) || item.line.includes(' WARN_THERMAL '));
-  const thermalNote = hot.length ? hot.length + ' mẫu có cảnh báo nhiệt' : 'Mức nhiệt dưới 3';
-  add('Giới hạn nhiệt', 10, (heat.length || hot.length) ? !hot.length : null,
-    heat.length || hot.length ? thermalNote : 'Thiếu số đo nhiệt');
+  const heat = windowSamples.filter(item => /^[0-6]$/.test(item.data.thermal) || item.line.includes(' WARN_THERMAL '));
+  const hot = heat.filter(item => /^[3-6]$/.test(item.data.thermal) || item.line.includes(' WARN_THERMAL '));
+  add('Giới hạn nhiệt', 10, heat.length ? !hot.length : null,
+    heat.length ? hot.length + '/' + heat.length + ' mẫu ở mức 3 trở lên' : 'Thiếu số đo nhiệt',
+    heat.length ? 1 - hot.length / heat.length : 0);
 
   const sleep = sleepRating(current, windowSamples);
-  add('Chế độ ngủ', 10, sleep.passed, sleep.note);
+  add('Chế độ ngủ', 10, sleep.passed, sleep.note, sleep.ratio);
   return { groups, validBuffers: buffers.length, sleep };
 }
 
@@ -198,7 +223,7 @@ function renderRating(boot, current) {
   panel.hidden = false;
   const recent = samples.slice(-72);
   const { groups, validBuffers, sleep } = stabilityGroups(boot, recent, current);
-  byId('sleepStatus').textContent = 'Ngủ · ' + sleep.summary + (sleep.passed === null ? ' · chưa tính điểm' : sleep.passed ? ' · 10/10' : ' · 0/10');
+  byId('sleepStatus').textContent = 'Ngủ · ' + sleep.summary + (sleep.passed === null ? ' · chưa tính điểm' : ' · ' + Math.round(sleep.ratio * 100) / 10 + '/10');
   let available = 0, earned = 0;
   const issues = [];
   const rows = groups.map(group => {
@@ -208,27 +233,32 @@ function renderRating(boot, current) {
     let result = '—';
     if (group.passed !== null) {
       available += group.weight;
-      if (group.passed) earned += group.weight;
-      else issues.push(group.name);
-      result = (group.passed ? group.weight : 0) + '/' + group.weight;
+      earned += group.points;
+      if (!group.passed) issues.push(group.name);
+      result = group.points + '/' + group.weight;
     }
     row.append(label, element('strong', result, group.passed === false ? 'deduction' : ''));
     return row;
   });
   byId('breakdown').replaceChildren(...rows);
-  const ready = validBuffers >= 3 && validBuffers * 2 >= recent.length && available >= 80;
+  earned = Math.round(earned * 10) / 10;
+  const invalidDuration = current.suspend_ms_state === 'invalid' || recent.some(item => item.data.suspend_ms_state === 'invalid');
+  const coverage = available - (invalidDuration && sleep.passed !== null ? 5 : 0);
+  const confidence = recent.length ? Math.round(coverage * validBuffers / recent.length * Math.min(1, validBuffers / 3)) : 0;
+  const ready = validBuffers >= 3 && confidence >= 80;
   const score = validBuffers ? Math.round(earned * 100 / available) : null;
   byId('points').textContent = score ?? '—';
   byId('dial').style.setProperty('--score', (score ?? 0) + '%');
   byId('coverage').textContent = validBuffers + '/' + recent.length + ' mẫu có dmesg · ' +
     (available ? earned + '/' + available + ' điểm đo được · độ phủ ' + available + '%' : 'Chưa có dữ liệu');
+  byId('confidence').textContent = 'Độ tin cậy dữ liệu · ' + confidence + '%';
   panel.dataset.state = issues.length ? 'alert' : ready ? 'ok' : 'waiting';
   let verdict = 'Chưa thấy lỗi trong các mục tính điểm';
   if (issues.length) verdict = 'Cần xem lại · ' + issues.join(', ');
   if (!ready) verdict = validBuffers ? 'Tạm tính · ' + verdict :
     (recent.length ? 'Thiếu dmesg để tính tổng' + (issues.length ? ' · ' + issues.join(', ') : '') : 'Đang chờ mẫu đầu tiên');
   byId('verdict').textContent = verdict;
-  return { score, provisional: !ready };
+  return { score, provisional: !ready, confidence };
 }
 
 function renderDevice(data) {
@@ -300,6 +330,8 @@ function renderLogs() {
       const info = [
         'CPU online  ' + value(data.cpu_online) + '    Mức nhiệt  ' + value(data.thermal),
         'Ngủ thành công / thất bại  ' + value(data.suspend_ok_fail),
+        'Thời gian ngủ tích lũy  ' + sleepDuration(data),
+        'CPU / GPU / SoC  ' + [data.cpu_C, data.gpu_C, data.soc_C].map(v => value(v,' °C')).join(' / '),
         'Lỗi module / GPU / I/O / kernel  ' + value(data.errors_mod_gpu_io_kernel),
         'Lỗi USB / Wi-Fi / nhiệt  ' + value(data.errors_usb_wifi_thermal),
         'PSI CPU / RAM / I/O  ' + [data.psi_cpu, data.psi_memory, data.psi_io].map(v => value(v, '%')).join(' / '),
@@ -318,6 +350,7 @@ function renderLogs() {
 let featureData = {};
 const sections = {
   core: 'Tùy chọn chính · BBG, root, NTSync',
+  pstore: 'Pstore · Lưu log sau khởi động lại',
   extensions: 'SukiSU-Nova · Cấu hình mở rộng',
   bbr: 'TCP BBR và hàng đợi',
   net: 'Net · WireGuard, TPROXY, IPSet, CIFS',
@@ -357,6 +390,11 @@ function runtimeNotes(data) {
     return { yes, no }[data[key]] || 'Chưa đọc được trạng thái';
   }
   const notes = {
+    PSTORE: state('pstore_mounted','Đã gắn /sys/fs/pstore','Chưa thấy điểm gắn pstore') + ' · Backend ' + value(data.pstore_backend),
+    PSTORE_RAM: 'Ramoops · lưu log trong vùng RAM dành riêng',
+    PSTORE_CONSOLE: 'Nhật ký console',
+    PSTORE_PMSG: 'Bộ nhớ tin nhắn hệ thống · không thu nội dung',
+    PSTORE_FTRACE: 'Dấu vết thực thi',
     KSU_LSM_SECURITY_HOOKS: 'Tích hợp LSM',
     KSU_FEATURE_ADBROOT: 'ADB root',
     KSU_HOSTSREDIRECT: 'Chuyển hướng tệp hosts',
@@ -487,6 +525,14 @@ const sourceNames = {
   crash:'Android · crash', main:'Android · main', pstore:'Lưu lại · pstore', last_kmsg:'Lưu lại · last_kmsg'
 };
 const eventNames = {
+  panic:'Kernel panic', oops:'Kernel Oops', kernel_watchdog:'Watchdog kernel',
+  soft_lockup:'CPU bị kẹt mềm', hard_lockup:'CPU bị kẹt cứng',
+  freeze:'Không đóng băng được tác vụ', suspend_device:'Thiết bị không vào ngủ',
+  suspend_busy:'Thiết bị bận hoặc chờ đánh thức', suspend_resume:'Lỗi khi đánh thức',
+  binder_alloc:'Binder · cấp bộ đệm', binder_delivery:'Binder · không chuyển được giao dịch',
+  binder_dead:'Binder · đầu nhận đã dừng', selinux_binder:'SELinux · Binder',
+  selinux_service:'SELinux · dịch vụ', selinux_file:'SELinux · tệp hoặc thư mục',
+  selinux_socket:'SELinux · socket', selinux_process:'SELinux · tiến trình',
   kernel:'Panic, Oops hoặc CPU bị kẹt', modules:'Nạp module', storage:'Lỗi I/O hoặc UFS',
   gpu:'GPU treo hoặc lỗi', usb:'USB không nhận thiết bị', wifi:'Firmware Wi-Fi', thermal:'Nhiệt tới hạn',
   suspend:'Ngủ hoặc đánh thức thất bại', oom:'Thiếu bộ nhớ', hung:'Tác vụ bị kẹt', rcu:'RCU bị kẹt',
@@ -506,7 +552,7 @@ function parseSources(data) {
       const [type, count, last] = hit.split('~');
       const time = !last || last === '-' ? 'Không có mốc thời gian' :
         last.startsWith('+') ? last.slice(1) + ' giây sau boot' : last.replace('@', ' ');
-      return { label:eventNames[type] || type, count:Number(count), time };
+      return { type, label:eventNames[type] || type, count:Number(count), time };
     });
     return {key, name, state, lines, events, limited:state !== 'ok' && state !== 'empty'};
   });
@@ -548,6 +594,9 @@ function renderEnvironment(data) {
   if (sources[0].state !== 'ok') hints.push(sources[1].state === 'ok' ?
     'Có logcat kernel để tham khảo khi thiếu dmesg.' : 'Cả dmesg và logcat kernel đều thiếu dữ liệu.');
   if (data.tool_logcat === 'no') hints.push('Không tìm thấy lệnh logcat.');
+  if (['Permissive','Disabled'].includes(data.env_selinux)) hints.push('SELinux đang ở chế độ ' + data.env_selinux + '. Kết quả có thể khác khi dùng Enforcing.');
+  const saved = active.filter(item => ['pstore','last_kmsg'].includes(item.key)).flatMap(item => item.events.map(e => e.label));
+  if (saved.length) hints.push('Log lưu lại, không tính điểm · ' + [...new Set(saved)].join(' · '));
   byId('envHint').textContent = hints.join(' ');
   const filter = byId('sourceFilter').value;
   const visible = sources.filter(item => filter === 'all' || (filter === 'limited' ? item.limited : item.events.length));
@@ -595,6 +644,7 @@ function renderEnvironment(data) {
     ['Lệnh có sẵn', tools.join(' · '), tools.length + '/' + toolNames.length],
     ['Cấu hình kernel', '/proc/config.gz', Object.keys(data).some(k => k.startsWith('CONFIG_') && measured(k)) ? 'Đọc được' : 'Chưa rõ'],
     ['Nguồn đo giấc ngủ', 'Thành công / thất bại', value(data.suspend_source) + ' · ' + value(data.suspend_ok_fail)],
+    ['Pstore', 'Điểm gắn / backend', ({yes:'Đã gắn', no:'Chưa thấy'}[data.pstore_mounted] || '—') + ' / ' + value(data.pstore_backend)],
     ['Mức nhiệt Android', 'thermalservice', value(data.env_thermal)],
     ['Áp lực CPU / RAM / I/O', 'PSI trong 10 giây', ['cpu','memory','io'].map(k => value(data['psi_' + k], '%')).join(' / ')],
     ['Tệp ANR / tombstone', 'Có thể còn từ phiên trước', count('env_anr') + ' / ' + count('env_tombstones')]
@@ -611,7 +661,49 @@ function renderDiagnostics(data) {
   const errors = last?.data.errors_usb_wifi_thermal?.split('/') || [];
   const thermalLevels = recent.map(item => item.data.thermal).filter(n => /^[0-6]$/.test(n));
   const severe = thermalLevels.filter(n => Number(n) >= 3).length;
+  function heatContext(label, status) {
+    const group = recent.filter(item => item.data.status === status).map(item => item.data);
+    const degrees = group.map(item => Number(item.battery_C)).filter(Number.isFinite);
+    const levels = group.filter(item => /^[0-6]$/.test(item.thermal));
+    const high = levels.filter(item => Number(item.thermal) >= 3).length;
+    const peak = degrees.length ? Math.max(...degrees).toFixed(1) + ' °C' : '—';
+    const warnings = levels.length ? high + '/' + levels.length : '—';
+    return [label, peak + ' · ' + warnings, high > 0, 'Giới hạn nhiệt · ' + label.toLowerCase()];
+  }
+  const counts = /^\d+\/\d+$/.test(data.suspend_ok_fail) ? data.suspend_ok_fail.split('/').map(Number) : [];
+  const tries = counts[0] + counts[1];
+  const failed = Object.entries(sleepPhases).filter(([key]) => Number(data['failed_' + key]) > 0)
+    .map(([key, name]) => [name, data['failed_' + key]]);
+  const signals = new Set();
+  function collectSignals(sources) {
+    for (const item of sources) {
+      if (item.key === 'pstore' || item.key === 'last_kmsg') continue;
+      for (const event of item.events) if (/^(freeze|suspend)/.test(event.type)) signals.add(event.label);
+    }
+  }
+  collectSignals(parseSources(data));
+  for (const sample of recent) collectSignals(sample.events);
+  const dropped = recent.filter(item => item.data.suspend_ms_state === 'invalid').length;
+  byId('sleepAlert').hidden = !dropped && data.suspend_ms_state !== 'invalid';
+  byId('sleepAlert').textContent = 'Đã loại thời lượng ngủ bất hợp lý' +
+    (dropped ? ' trong ' + dropped + ' mẫu' : '') + '. Điểm ngủ chỉ dùng số lần thành công và thất bại.';
   const groups = [
+    ['Nhiệt độ · vùng nóng nhất', [
+      ['CPU', value(data.cpu_C, ' °C')], ['GPU', value(data.gpu_C, ' °C')], ['SoC', value(data.soc_C, ' °C')],
+      ['Mức giới hạn hiện tại', value(data.env_thermal), Number(data.env_thermal) >= 3]
+    ]],
+    ['Nhiệt pin cao nhất · mẫu mức 3 trở lên', [
+      heatContext('Đang sạc','Charging'), heatContext('Dùng pin','Discharging'),
+      heatContext('Đầy pin','Full'), heatContext('Không sạc','Not charging')
+    ]],
+    ['Chế độ ngủ · tích lũy', [
+      ['Nguồn bộ đếm', value(data.suspend_source)],
+      ['Thành công / thất bại', value(data.suspend_ok_fail)],
+      ['Tỷ lệ thất bại', tries ? (counts[1] * 100 / tries).toFixed(1) + '%' : missing],
+      ['Thời lượng Android', sleepDuration(data)],
+      ...failed,
+      ['Dấu hiệu trong log', [...signals].join(' · ') || 'Chưa thấy']
+    ]],
     ['Pin và nguồn', [
       ['Mức pin hiện tại', value(data.battery, '%')],
       ['Nhiệt độ pin', value(data.battery_C, ' °C')],
@@ -650,10 +742,10 @@ function renderDiagnostics(data) {
       ['Dòng lỗi USB', value(errors[0]), Number(errors[0]) > 0],
       ['Dòng lỗi firmware Wi-Fi', value(errors[1]), Number(errors[1]) > 0],
       ['Dòng lỗi nhiệt', value(errors[2]), Number(errors[2]) > 0],
-      ['Mẫu nhiệt mức 3 trở lên', thermalLevels.length ? severe + '/' + thermalLevels.length : missing, severe > 0]
+      ['Mẫu nhiệt mức 3 trở lên', thermalLevels.length ? severe + '/' + thermalLevels.length : missing]
     ]]
   ];
-  const flagged = groups.flatMap(([, rows]) => rows.filter(([, , warn]) => warn).map(([label]) => label));
+  const flagged = groups.flatMap(([, rows]) => rows.filter(([, , warn]) => warn).map(([label,,, warning]) => warning || label));
   byId('healthAlert').hidden = !flagged.length;
   byId('healthAlert').textContent = 'Cần kiểm tra · ' + flagged.join(', ');
   byId('diagnostics').replaceChildren(...groups.map(([heading, rows]) => {
@@ -724,6 +816,7 @@ async function refresh(exportFile = false) {
   } catch (error) {
     byId('rating').hidden = true;
     byId('device').hidden = true;
+    byId('sleepAlert').hidden = true;
     byId('buildOptions').replaceChildren();
     byId('buildStatus').textContent = 'Chưa cập nhật được kết quả đối chiếu.';
     featureData = {};

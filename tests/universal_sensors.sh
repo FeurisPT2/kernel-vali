@@ -120,3 +120,27 @@ echo 995000000 > "${sysroot}class/devfreq/13000000.mali/cur_freq"
 gpu_sensor
 test "$gpu_source/$gpu" = devfreq/995
 echo 'PASS: Dimensity, GED Hz/kHz, utilization, legacy gpufreq, devfreq priority'
+
+mkdir -p "${sysroot}power/suspend_stats" "${sysroot}class/thermal"
+echo 75 > "${sysroot}power/suspend_stats/success"
+echo 25 > "${sysroot}power/suspend_stats/fail"
+echo 9 > "${sysroot}power/suspend_stats/failed_freeze"
+echo '100.30 200.00' > "${procroot}uptime"
+dumpsys() { echo "total suspend time: $duration_ms ms"; }
+for duration_ms in -7 100301 99999999999999; do
+    result=$(suspend_stats)
+    test "$result" = 'suspend_ok_fail=75/25 suspend_source=sysfs suspend_ms=NA suspend_ms_state=invalid failed_freeze=9'
+done
+duration_ms=65432
+test "$(suspend_stats)" = 'suspend_ok_fail=75/25 suspend_source=sysfs suspend_ms=65432 suspend_ms_state=valid failed_freeze=9'
+legacy=$(printf 'time SAMPLE up_s=100 suspend_ms=99999999999999\n' | awk -f history.awk)
+test "$legacy" = 'time SAMPLE up_s=100 suspend_ms=NA suspend_ms_state=invalid'
+test "$(echo 'time SAMPLE up_s=120 suspend_ms=321' | awk -f history.awk)" = 'time SAMPLE up_s=120 suspend_ms=321'
+for spec in cpu0:54000 cpu1:61230 gpu:49200 soc-thermal:38000 battery:99000 gpu-virtual:100000 cpu2:44; do
+    zone="${sysroot}class/thermal/thermal_zone${spec#*:}"
+    mkdir -p "$zone"
+    echo "${spec%:*}" > "$zone/type"
+    echo "${spec#*:}" > "$zone/temp"
+done
+test "$(zone_temperatures)" = ' cpu_C=61.2 gpu_C=49.2 soc_C=38.0'
+echo 'PASS: suspend bounds, preserved counters, failures by phase, history and thermal zones'

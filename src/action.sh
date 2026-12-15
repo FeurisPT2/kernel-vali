@@ -5,7 +5,7 @@ if [ ! -s logs/health.log ]; then
     exit 0
 fi
 
-echo "Universal Kernel Health 0.1.1 | 5 phút/lần"
+echo "Universal Kernel Health 0.2 | 5 phút/lần"
 echo "NA = không đọc được. Nhiệt độ pin tính bằng °C."
 echo "thermal 0–6 là mức giới hạn nhiệt của Android, từ 3 là nghiêm trọng."
 echo "suspend_ok_fail = số lần ngủ thành công/thất bại."
@@ -30,4 +30,4 @@ awk '
         }
         if (features) print features
     }
-' logs/health.log
+' logs/health.log | awk -f ./history.awk

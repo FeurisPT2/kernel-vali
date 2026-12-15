@@ -29,7 +29,7 @@ expect() {
         exit 1
     fi
 }
-expect dmesg 0 1 '0/1/0/1 1/0/0 src_dmesg=ok/3/kernel~1~+4.50/gpu~1~+1.875/usb~1~-'
+expect dmesg 0 1 '0/1/0/1 1/0/0 src_dmesg=ok/3/oops~1~+4.50/gpu~1~+1.875/usb~1~-'
 expect main 500 0 'src_main=denied'
 expect system 500 0 'src_system=timeout'
 expect system 3000 0 'src_system=ok/2/anr~2~12-14@22:10:45.450'
@@ -38,6 +38,12 @@ expect crash 500 0 'src_crash=error'
 expect kernel 500 0 'src_kernel=unsupported'
 dmesg() { printf '%s\n' 'mali0: MMU fault' 'amdgpu ring gfx timeout' 'kbase device registered'; }
 expect dmesg 0 1 '0/2/0/0 0/0/0 src_dmesg=ok/3/gpu~2~-'
+dmesg() {
+    printf '%s\n' 'kernel panic - not syncing' 'watchdog: BUG: soft lockup' 'hard lockup' 'watchdog bite' \
+        'binder: alloc_buf failed' 'binder: undelivered transaction' 'avc: denied { read } name=private tclass=file' \
+        'avc: denied { call } tclass=binder' 'PM: Device private failed to suspend: error -16'
+}
+expect dmesg 0 1 '0/0/0/4 0/0/0 src_dmesg=ok/9/panic~1~-/kernel_watchdog~1~-/soft_lockup~1~-/hard_lockup~1~-/suspend_busy~1~-/binder_alloc~1~-/binder_delivery~1~-/selinux_binder~1~-/selinux_file~1~-'
 dmesg() { return 127; }
 expect dmesg 0 1 'NA NA src_dmesg=missing'
 case "$(periodic_logs src_dmesg=missing)" in

@@ -1,7 +1,7 @@
 id=tb322fc_health
 name=Universal Kernel Health
-version=0.1.1
-versionCode=162
+version=0.2
+versionCode=163
 updateJson=https://raw.githubusercontent.com/FeurisPT2/kernel-vali/main/update.json
 author=KN-b
 description=Tự nhận diện thiết bị và cảm biến Android, hỗ trợ MediaTek Dimensity, KGSL và devfreq. Theo dõi kernel và xuất báo cáo.

@@ -21,6 +21,7 @@ config=$(
         }
         END {
             group("core","BBG LSM KSU KPROBES KPM KSU_SUSFS NOMOUNT NTSYNC")
+            group("pstore","PSTORE PSTORE_RAM PSTORE_CONSOLE PSTORE_PMSG PSTORE_FTRACE")
             group("extensions","KSU_LSM_SECURITY_HOOKS KSU_FEATURE_ADBROOT KSU_HOSTSREDIRECT KSU_HACK_ARM64_BRANCH_LINK KSU_SUSFS_INLINE_HOOK")
             group("bbr","TCP_CONG_ADVANCED TCP_CONG_BBR DEFAULT_BBR DEFAULT_TCP_CONG NET_SCH_FQ")
             group("net","WIREGUARD IP_NF_TARGET_TTL IP6_NF_TARGET_HL NETFILTER_XT_TARGET_HL NETFILTER_XT_TARGET_TPROXY NETFILTER_XT_MATCH_SOCKET NF_TPROXY_IPV4 NF_TPROXY_IPV6 IP_SET IP_SET_HASH_IP IP_SET_HASH_NET NET_SCH_CAKE NET_SCH_FQ_CODEL CIFS CIFS_XATTR")
@@ -55,6 +56,10 @@ wireguard=NA
 if [ -d /sys/module/wireguard ]; then wireguard=yes; elif [ -x /sys/module ]; then wireguard=no; fi
 
 printf '%s' "$config"
+mounted=$(contains /proc/mounts '[[:space:]]/sys/fs/pstore[[:space:]]+pstore[[:space:]]')
+backend=$(cat /sys/module/pstore/parameters/backend 2>/dev/null)
+case "$backend" in ramoops|efi|erst|pstore_blk|blk|pstore_zone) ;; *) backend=NA ;; esac
+printf 'pstore_mounted=%s pstore_backend=%s ' "$mounted" "$backend"
 printf 'bbg_lsm=%s bbr_available=%s tcp_default=%s zram_swap=%s ntsync_dev=%s wg_module=%s' \
     "$bbg" "$bbr" "${tcp:-NA}" "$zram" "$ntsync" "$wireguard"
 for fs in cifs f2fs erofs exfat overlay cgroup cgroup2 binfmt_misc mqueue devtmpfs; do
