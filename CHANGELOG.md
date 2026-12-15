@@ -1,4 +1,13 @@
-# Universal Kernel Health 0.2
+# Universal Kernel Health 0.2.1
+
+- WebUI gọn hơn trên điện thoại. Trên màn hình rộng, điểm ổn định và biểu đồ nằm cạnh nhau.
+- Biểu đồ hiển thị các mốc giá trị, đánh dấu mẫu mới nhất và giữ khoảng trống khi thiếu số đo.
+- Giữ thanh chuyển mục khi cuộn nhật ký. Các giá trị cấu hình dài có thêm chỗ để xuống dòng.
+- Ẩn số đo cũ khi đọc thất bại và cho phép thử lại với chế độ kiểm tra cơ bản.
+
+Cài đè bản 0.2 rồi khởi động lại. Bản này giữ nguyên cách thu thập dữ liệu và tính điểm.
+
+## Universal Kernel Health 0.2
 
 - Loại thời lượng ngủ bất hợp lý trong mẫu mới và khi đọc nhật ký cũ. Giữ riêng bộ đếm ngủ thành công và thất bại.
 - Hiển thị các giai đoạn ngủ hoặc thức gặp lỗi khi kernel công bố bộ đếm.

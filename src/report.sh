@@ -66,7 +66,7 @@ name="KernelHealth-$stamp-${temp##*-}.txt"
 destination="$downloads/$name"
 
 write_report() {
-    printf 'Universal Kernel Health 0.2 · %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" || return 1
+    printf 'Universal Kernel Health 0.2.1 · %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" || return 1
     printf '[Thiết bị]\n%s\n' "$device" || return 1
     printf 'Kernel: %s\nĐiểm ổn định trên WebUI: %s\n' "$kernel" "$score" || return 1
     printf 'Độ tin cậy dữ liệu trên WebUI: %s (ước tính theo độ phủ và số mẫu)\n' "$confidence" || return 1

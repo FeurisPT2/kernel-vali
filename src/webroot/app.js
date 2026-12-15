@@ -20,7 +20,7 @@ function readReport(exportFile = false, rating = {}) {
     reportPath + ' ' + args + '; else sh ' + reportPath + ' ' + args + '; fi';
   return new Promise((resolve, reject) => {
     if (!window.ksu || typeof window.ksu.exec !== 'function') {
-      reject(new Error('Hãy mở WebUI từ trình quản lý module trên máy.'));
+      reject(new Error('Hãy mở WebUI từ trình quản lý root trên máy.'));
       return;
     }
     const callback = 'healthResult_' + (++requestId);
@@ -107,17 +107,21 @@ function drawChart() {
   const metric = byId('metric').value;
   const [label, unit] = charts[metric];
   const points = samples.slice(-72);
-  const values = points.map(sample => Number(sample.data[metric]));
+  const values = points.map(sample => Number(sample.data[metric] || NaN));
   const valid = values.filter(Number.isFinite);
   const low = Math.min(...valid);
   const high = Math.max(...valid);
-  const range = valid.length ? low + unit + ' – ' + high + unit + ' · ' + valid.length + ' mẫu' : 'Chưa có số đo';
+  const range = valid.length ? (low === high ? '' : low + ' – ') + high + unit + ' · ' + valid.length + ' mẫu' : '';
   byId('chartTitle').textContent = label;
   byId('range').textContent = range;
   byId('start').textContent = points[0].time;
   byId('end').textContent = points.length > 1 ? points.at(-1).time : '';
   const canvas = byId('chart');
-  canvas.setAttribute('aria-label', label + ' theo thứ tự mẫu, ' + range);
+  byId('chartEmpty').hidden = !!valid.length;
+  byId('times').hidden = canvas.hidden = !valid.length;
+  if (!valid.length) return;
+  canvas.setAttribute('aria-label', label + ' theo thứ tự mẫu, ' + range + ', mẫu cuối ' +
+    (Number.isFinite(values.at(-1)) ? values.at(-1) + unit : 'chưa có số đo'));
   const width = canvas.clientWidth, height = canvas.clientHeight;
   if (width < 12 || height <= 24) return;
   const scale = window.devicePixelRatio || 1;
@@ -125,23 +129,40 @@ function drawChart() {
   canvas.height = height * scale;
   const ctx = canvas.getContext('2d');
   ctx.scale(scale, scale);
-  ctx.fillStyle = '#30515d';
-  for (let y = 12; y <= height - 12; y += (height - 24) / 3) ctx.fillRect(0, y, width, 1);
-  ctx.strokeStyle = ctx.fillStyle = '#7cf1ce';
+  ctx.font = '12px system-ui';
+  ctx.textBaseline = 'middle';
+  const ticks = high === low ? [String(high)] : [String(high), String(low)];
+  const left = Math.ceil(Math.max(...ticks.map(t => ctx.measureText(t).width))) + 12;
+  byId('times').style.setProperty('--axis', left + 'px');
+  const yAt = v => high === low ? height / 2 : 14 + (high - v) * (height - 28) / (high - low);
+  const xAt = i => left + (width - left - 8) * i / Math.max(1, values.length - 1);
+  ctx.fillStyle = '#bdd9dc';
+  for (const tick of ticks) ctx.fillText(tick, 0, yAt(Number(tick)));
+  ctx.fillStyle = '#365962';
+  for (let i = 0; i <= 4; i++) ctx.fillRect(left, Math.round(14 + (height - 28) * i / 4), width - left, 1);
+  ctx.strokeStyle = ctx.fillStyle = '#74ebc8';
   ctx.lineWidth = 2.5;
   ctx.lineJoin = 'round';
   ctx.beginPath();
-  let connected = false;
   values.forEach((v, i) => {
-    if (!Number.isFinite(v)) { connected = false; return; }
-    const x = 5 + (width - 10) * i / Math.max(values.length - 1, 1);
-    const y = high === low ? height / 2 : 12 + (high - v) * (height - 24) / (high - low);
-    if (connected) ctx.lineTo(x, y);
-    else ctx.moveTo(x, y);
-    if (!connected || !Number.isFinite(values[i + 1])) ctx.fillRect(x - 3, y - 3, 6, 6);
-    connected = true;
+    if (!Number.isFinite(v)) return;
+    if (Number.isFinite(values[i - 1])) ctx.lineTo(xAt(i), yAt(v));
+    else ctx.moveTo(xAt(i), yAt(v));
   });
   ctx.stroke();
+  values.forEach((v, i) => {
+    if (!Number.isFinite(v)) return;
+    const latest = i === values.length - 1;
+    if (values.length > 16 && Number.isFinite(values[i - 1]) && Number.isFinite(values[i + 1])) return;
+    ctx.beginPath();
+    ctx.arc(xAt(i), yAt(v), latest ? 4.5 : 3, 0, Math.PI * 2);
+    ctx.fill();
+    if (latest) {
+      ctx.strokeStyle = '#e2fff7';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  });
 }
 
 const sleepPhases = {
@@ -248,10 +269,10 @@ function renderRating(boot, current) {
   const ready = validBuffers >= 3 && confidence >= 80;
   const score = validBuffers ? Math.round(earned * 100 / available) : null;
   byId('points').textContent = score ?? '—';
-  byId('dial').style.setProperty('--score', (score ?? 0) + '%');
+  byId('arc').setAttribute('stroke-dasharray', (score ?? 0) + ' 100');
   byId('coverage').textContent = validBuffers + '/' + recent.length + ' mẫu có dmesg · ' +
     (available ? earned + '/' + available + ' điểm đo được · độ phủ ' + available + '%' : 'Chưa có dữ liệu');
-  byId('confidence').textContent = 'Độ tin cậy dữ liệu · ' + confidence + '%';
+  byId('confidence').textContent = 'Độ tin cậy ' + confidence + '%';
   panel.dataset.state = issues.length ? 'alert' : ready ? 'ok' : 'waiting';
   let verdict = 'Chưa thấy lỗi trong các mục tính điểm';
   if (issues.length) verdict = 'Cần xem lại · ' + issues.join(', ');
@@ -290,16 +311,19 @@ function renderDevice(data) {
 }
 
 function renderSummary() {
-  byId('summary').hidden = !samples.length;
+  byId('summary').hidden = byId('metrics').hidden = !samples.length;
+  byId('dashboard').classList.toggle('with-chart', !!samples.length);
   if (!samples.length) return;
   const data = samples.at(-1).data;
   const metrics = [
-    ['Pin', value(data.battery, '%')], ['Nhiệt độ pin', value(data.battery_C, ' °C')],
-    ['RAM khả dụng', value(data.mem_available_MiB, ' MiB')], ['Module đã nạp', value(data.modules)]
+    ['Pin', data.battery, '%'], ['Nhiệt độ pin', data.battery_C, ' °C'],
+    ['RAM khả dụng', data.mem_available_MiB, ' MiB'], ['Module đã nạp', data.modules, '']
   ];
-  byId('metrics').replaceChildren(...metrics.map(([key, text]) => {
+  byId('metrics').replaceChildren(...metrics.map(([key, input, unit]) => {
     const card = document.createElement('article');
-    card.append(element('span', key), element('strong', text));
+    const number = element('strong', value(input));
+    if (unit && value(input) !== '—') number.append(element('small', unit));
+    card.append(element('span', key), number);
     return card;
   }));
   drawChart();
@@ -313,7 +337,8 @@ function renderLogs() {
   byId('total').textContent = filtered.length + ' bản ghi';
   const entries = byId('entries');
   entries.replaceChildren();
-  if (!filtered.length) entries.append(element('p', 'Chưa có bản ghi phù hợp.'));
+  if (!filtered.length) entries.append(element('p', records.length ?
+    'Không có bản ghi phù hợp. Chọn “Tất cả” để xem toàn bộ nhật ký.' : 'Chưa có bản ghi. Hãy kiểm tra lại sau vài phút.'));
   for (const item of filtered.slice(0, limit)) {
     const data = item.data;
     const details = document.createElement('details');
@@ -324,7 +349,7 @@ function renderLogs() {
       value(data.battery_C, ' °C') + ' · Wi-Fi ' + value(data.wifi_state || data.wlan0);
     if (item.events.length) title = [...new Set(item.events.flatMap(s => s.events.map(e => e.label)))].join(' · ');
     summary.append(element('time', item.time), element('span', item.warnings.join(' · ') || title,
-      item.warnings.length ? 'warning' : ''));
+      item.warnings.length ? 'deduction' : ''));
     details.append(summary);
     if (item.type === 'SAMPLE') {
       const info = [
@@ -370,7 +395,16 @@ function featureRow(name, note, label, tone = '') {
   });
   description.append(heading);
   if (note) description.append(element('p', note));
-  row.append(description, element('span', label, 'badge ' + tone));
+  const badge = element('span', label, 'badge ' + tone);
+  if (label.length > 20) {
+    row.classList.add('long-value');
+    badge.replaceChildren();
+    label.split(',').forEach((part, index) => {
+      if (index) badge.append(',', document.createElement('wbr'));
+      badge.append(part);
+    });
+  }
+  row.append(description, badge);
   return row;
 }
 
@@ -768,9 +802,12 @@ async function refresh(exportFile = false) {
   button.disabled = save.disabled = byId('useBuild').disabled = byId('deepScan').disabled = true;
   byId('envTime').textContent = 'Đang đọc các nguồn…';
   status.hidden = true;
-  if (exportFile) save.textContent = 'Đang xuất…';
-  else button.textContent = 'Đang đọc…';
+  const active = exportFile ? save : button;
+  active.setAttribute('aria-busy', 'true');
   const message = byId('message');
+  byId('guide').hidden = byId('failure').hidden = byId('retry').hidden = true;
+  message.className = '';
+  message.textContent = exportFile ? 'Đang xuất log…' : 'Đang đọc dữ liệu…';
   try {
     const [kernel, features, ...logs] = (await readReport()).trim().split(/\r?\n/);
     if (!features || !features.includes('bbg_lsm=')) throw new Error('Thiếu kết quả kiểm tra. Hãy kiểm tra phiên bản module.');
@@ -786,6 +823,7 @@ async function refresh(exportFile = false) {
       message.className = 'warning';
     }
     const data = fields(features);
+    byId('dashboard').hidden = byId('panels').hidden = false;
     renderDevice(data);
     const rating = renderRating(records[latestBoot], data);
     renderSummary();
@@ -814,32 +852,28 @@ async function refresh(exportFile = false) {
       }
     }
   } catch (error) {
-    byId('rating').hidden = true;
-    byId('device').hidden = true;
-    byId('sleepAlert').hidden = true;
-    byId('buildOptions').replaceChildren();
-    byId('buildStatus').textContent = 'Chưa cập nhật được kết quả đối chiếu.';
+    records = [];
+    samples = [];
     featureData = {};
-    byId('features').replaceChildren();
-    byId('featureSummary').textContent = '';
-    byId('envTime').textContent = 'Không đọc được dữ liệu môi trường.';
-    byId('overview').hidden = true;
-    byId('sources').replaceChildren();
-    byId('environmentData').replaceChildren();
-    byId('eventHistory').replaceChildren();
-    byId('historyTitle').textContent = 'Lịch sử sự kiện';
+    byId('device').hidden = byId('dashboard').hidden = byId('panels').hidden = true;
+    byId('failure').hidden = byId('retry').hidden = false;
+    byId('guide').hidden = typeof window.ksu?.exec === 'function';
+    byId('retry').textContent = byId('deepScan').checked || byId('useBuild').checked ?
+      'Thử lại với kiểm tra cơ bản' : 'Thử lại';
     message.textContent = error.message;
-    message.className = 'warning';
   } finally {
-    button.textContent = 'Kiểm tra lại';
-    save.textContent = 'Xuất log';
-    button.disabled = save.disabled = byId('useBuild').disabled = byId('deepScan').disabled = false;
+    active.removeAttribute('aria-busy');
+    save.disabled = byId('dashboard').hidden;
+    button.disabled = byId('useBuild').disabled = byId('deepScan').disabled = false;
   }
 }
 
 const tabs = { showLog: 'logs', showHealth: 'health', showChecks: 'checks', showEnv:'environment' };
 for (const button of Object.keys(tabs)) {
+  byId(button).setAttribute('aria-controls', tabs[button]);
   byId(button).onclick = () => {
+    const panels = byId('panels');
+    if (panels.getBoundingClientRect().top < 0) panels.scrollIntoView();
     for (const [id, section] of Object.entries(tabs)) {
       byId(id).setAttribute('aria-pressed', String(id === button));
       byId(section).hidden = id !== button;
@@ -855,6 +889,11 @@ byId('filter').onchange = () => { limit = 20; renderLogs(); };
 byId('sourceFilter').onchange = () => { if (featureData.bbg_lsm) renderEnvironment(featureData); };
 byId('more').onclick = () => { limit += 20; renderLogs(); };
 byId('refresh').onclick = () => refresh();
+byId('retry').onclick = () => {
+  byId('deepScan').checked = byId('useBuild').checked = false;
+  refresh();
+};
 byId('export').onclick = () => refresh(true);
-window.addEventListener('resize', drawChart);
+if (window.ResizeObserver) new ResizeObserver(drawChart).observe(byId('chart'));
+else window.addEventListener('resize', drawChart);
 refresh();
